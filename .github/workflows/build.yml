@@ -92,13 +92,13 @@ jobs:
               @SubscribeEvent
               public static void onMobXp(LivingExperienceDropEvent event) {
                   int l = level(XP_BOOST, event.getAttackingPlayer());
-                  if (l > 0) event.setDroppedExperience(event.getDroppedExperience() * 5 * l);
+                  if (l > 0) event.setDroppedExperience(event.getDroppedExperience() * 50 * l);
               }
 
               @SubscribeEvent
               public static void onBlockXp(BlockEvent.BreakEvent event) {
                   int l = level(XP_BOOST, event.getPlayer());
-                  if (l > 0) event.setExpToDrop(event.getExpToDrop() * 2 * l);
+                  if (l > 0) event.setExpToDrop(event.getExpToDrop() * 50 * l);
               }
 
               // ---- УДАЧА ПРЕДМЕТОВ: уровень I = x2, II = x4, III = x6, IV = x8, V = x10 ----
