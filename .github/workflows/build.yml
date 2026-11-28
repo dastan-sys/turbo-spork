@@ -176,7 +176,7 @@ jobs:
           EOF_FILE
           sed -i -E 's/^version *=.*/version = "1.2"/; s/^group *=.*/group = "xpluck"/; s/^archivesBaseName *=.*/archivesBaseName = "xpluck"/' build.gradle
           chmod +x gradlew
-          ./gradlew setupCIWorkspace build --no-daemon
+          ./gradlew setupDecompWorkspace build --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
