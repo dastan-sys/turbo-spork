@@ -1,0 +1,184 @@
+name: Build mod
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+      - name: Build
+        run: |
+          set -e
+          curl -fL -o mdk.zip https://maven.minecraftforge.net/net/minecraftforge/forge/1.12.2-14.23.5.2860/forge-1.12.2-14.23.5.2860-mdk.zip
+          mkdir mod
+          unzip -q mdk.zip -d mod
+          cd mod
+          rm -rf src/main/java/* src/main/resources/*
+          mkdir -p "$(dirname src/main/java/xpluck/XpLuckMod.java)"
+          cat > src/main/java/xpluck/XpLuckMod.java << 'EOF_FILE'
+          package xpluck;
+
+          import java.util.ArrayList;
+          import java.util.List;
+
+          import net.minecraft.block.state.IBlockState;
+          import net.minecraft.enchantment.Enchantment;
+          import net.minecraft.enchantment.EnchantmentHelper;
+          import net.minecraft.enchantment.EnumEnchantmentType;
+          import net.minecraft.entity.Entity;
+          import net.minecraft.entity.item.EntityItem;
+          import net.minecraft.entity.player.EntityPlayer;
+          import net.minecraft.inventory.EntityEquipmentSlot;
+          import net.minecraft.item.ItemStack;
+          import net.minecraft.item.ItemSword;
+          import net.minecraft.item.ItemTool;
+          import net.minecraft.util.ResourceLocation;
+          import net.minecraftforge.event.RegistryEvent;
+          import net.minecraftforge.event.entity.living.LivingExperienceDropEvent;
+          import net.minecraftforge.event.entity.living.LivingDropsEvent;
+          import net.minecraftforge.event.world.BlockEvent;
+          import net.minecraftforge.fml.common.Mod;
+          import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+          import net.minecraftforge.oredict.OreDictionary;
+
+          @Mod(modid = XpLuckMod.MODID, name = "XP Luck", version = "1.2", acceptedMinecraftVersions = "[1.12.2]")
+          @Mod.EventBusSubscriber
+          public class XpLuckMod {
+              public static final String MODID = "xpluck";
+
+              // Два зачарования, уровни I-V, для мечей и инструментов
+              public static final Enchantment XP_BOOST = new BaseEnchant("xpboost");     // опыт
+              public static final Enchantment ITEM_LUCK = new BaseEnchant("itemluck");   // предметы
+
+              public static class BaseEnchant extends Enchantment {
+                  public BaseEnchant(String name) {
+                      super(Rarity.RARE, EnumEnchantmentType.BREAKABLE,
+                              new EntityEquipmentSlot[] { EntityEquipmentSlot.MAINHAND });
+                      setName(name);
+                      setRegistryName(new ResourceLocation(MODID, name));
+                  }
+
+                  @Override public int getMaxLevel() { return 5; }
+                  @Override public int getMinEnchantability(int l) { return 5 + 8 * (l - 1); }
+                  @Override public int getMaxEnchantability(int l) { return getMinEnchantability(l) + 25; }
+
+                  private boolean ok(ItemStack s) {
+                      return s.getItem() instanceof ItemSword || s.getItem() instanceof ItemTool;
+                  }
+                  @Override public boolean canApply(ItemStack s) { return ok(s); }
+                  @Override public boolean canApplyAtEnchantingTable(ItemStack s) { return ok(s); }
+              }
+
+              @SubscribeEvent
+              public static void registerEnchantments(RegistryEvent.Register<Enchantment> event) {
+                  event.getRegistry().register(XP_BOOST);
+                  event.getRegistry().register(ITEM_LUCK);
+              }
+
+              private static int level(Enchantment e, Entity who) {
+                  if (who instanceof EntityPlayer) {
+                      return EnchantmentHelper.getEnchantmentLevel(e, ((EntityPlayer) who).getHeldItemMainhand());
+                  }
+                  return 0;
+              }
+
+              // ---- ОПЫТ: уровень I = x2, II = x4, III = x6, IV = x8, V = x10 ----
+              @SubscribeEvent
+              public static void onMobXp(LivingExperienceDropEvent event) {
+                  int l = level(XP_BOOST, event.getAttackingPlayer());
+                  if (l > 0) event.setDroppedExperience(event.getDroppedExperience() * 2 * l);
+              }
+
+              @SubscribeEvent
+              public static void onBlockXp(BlockEvent.BreakEvent event) {
+                  int l = level(XP_BOOST, event.getPlayer());
+                  if (l > 0) event.setExpToDrop(event.getExpToDrop() * 2 * l);
+              }
+
+              // ---- УДАЧА ПРЕДМЕТОВ: уровень I = x2, II = x4, III = x6, IV = x8, V = x10 ----
+              // Без шансов: предметов выпадает всегда в 2 * уровень раз больше.
+
+              private static void addMultiplied(List<ItemStack> out, ItemStack s, int mult) {
+                  int total = s.getCount() * mult;
+                  int max = Math.max(1, s.getMaxStackSize());
+                  while (total > 0) {
+                      int n = Math.min(total, max);
+                      ItemStack c = s.copy();
+                      c.setCount(n);
+                      out.add(c);
+                      total -= n;
+                  }
+              }
+
+              // С мобов
+              @SubscribeEvent
+              public static void onMobDrops(LivingDropsEvent event) {
+                  int l = level(ITEM_LUCK, event.getSource().getTrueSource());
+                  if (l <= 0) return;
+                  List<EntityItem> orig = new ArrayList<EntityItem>(event.getDrops());
+                  event.getDrops().clear();
+                  for (EntityItem ei : orig) {
+                      List<ItemStack> parts = new ArrayList<ItemStack>();
+                      addMultiplied(parts, ei.getItem(), 2 * l);
+                      for (ItemStack part : parts) {
+                          event.getDrops().add(new EntityItem(ei.world, ei.posX, ei.posY, ei.posZ, part));
+                      }
+                  }
+              }
+
+              // С руды
+              @SubscribeEvent
+              public static void onOreDrops(BlockEvent.HarvestDropsEvent event) {
+                  int l = level(ITEM_LUCK, event.getHarvester());
+                  if (l <= 0 || event.isSilkTouching()) return;
+                  IBlockState state = event.getState();
+                  ItemStack ref = new ItemStack(state.getBlock(), 1, state.getBlock().getMetaFromState(state));
+                  if (ref.isEmpty()) return;
+                  boolean isOre = false;
+                  for (int id : OreDictionary.getOreIDs(ref)) {
+                      if (OreDictionary.getOreName(id).startsWith("ore")) { isOre = true; break; }
+                  }
+                  if (!isOre) return;
+                  List<ItemStack> orig = new ArrayList<ItemStack>(event.getDrops());
+                  event.getDrops().clear();
+                  for (ItemStack drop : orig) {
+                      addMultiplied(event.getDrops(), drop, 2 * l);
+                  }
+              }
+          }
+          EOF_FILE
+          mkdir -p "$(dirname src/main/resources/mcmod.info)"
+          cat > src/main/resources/mcmod.info << 'EOF_FILE'
+          [{
+            "modid": "xpluck",
+            "name": "XP Luck",
+            "description": "Зачарования: больше опыта и удача предметов",
+            "version": "1.2",
+            "mcversion": "1.12.2",
+            "authorList": ["me"]
+          }]
+          EOF_FILE
+          mkdir -p "$(dirname src/main/resources/assets/xpluck/lang/ru_ru.lang)"
+          cat > src/main/resources/assets/xpluck/lang/ru_ru.lang << 'EOF_FILE'
+          enchantment.xpboost=Опыт
+          enchantment.itemluck=Удача предметов
+          EOF_FILE
+          mkdir -p "$(dirname src/main/resources/assets/xpluck/lang/en_us.lang)"
+          cat > src/main/resources/assets/xpluck/lang/en_us.lang << 'EOF_FILE'
+          enchantment.xpboost=XP Boost
+          enchantment.itemluck=Item Luck
+          EOF_FILE
+          sed -i -E 's/^version *=.*/version = "1.2"/; s/^group *=.*/group = "xpluck"/; s/^archivesBaseName *=.*/archivesBaseName = "xpluck"/' build.gradle
+          chmod +x gradlew
+          ./gradlew setupCIWorkspace build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xpluck-mod
+          path: mod/build/libs/*.jar
