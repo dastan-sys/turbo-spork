@@ -64,7 +64,7 @@ jobs:
                       setRegistryName(new ResourceLocation(MODID, name));
                   }
 
-                  @Override public int getMaxLevel() { return 5; }
+                  @Override public int getMaxLevel() { return 10; }
                   @Override public int getMinEnchantability(int l) { return 5 + 8 * (l - 1); }
                   @Override public int getMaxEnchantability(int l) { return getMinEnchantability(l) + 25; }
 
@@ -92,7 +92,7 @@ jobs:
               @SubscribeEvent
               public static void onMobXp(LivingExperienceDropEvent event) {
                   int l = level(XP_BOOST, event.getAttackingPlayer());
-                  if (l > 0) event.setDroppedExperience(event.getDroppedExperience() * 2 * l);
+                  if (l > 0) event.setDroppedExperience(event.getDroppedExperience() * 5 * l);
               }
 
               @SubscribeEvent
@@ -125,7 +125,7 @@ jobs:
                   event.getDrops().clear();
                   for (EntityItem ei : orig) {
                       List<ItemStack> parts = new ArrayList<ItemStack>();
-                      addMultiplied(parts, ei.getItem(), 2 * l);
+                      addMultiplied(parts, ei.getItem(), 5 * l);
                       for (ItemStack part : parts) {
                           event.getDrops().add(new EntityItem(ei.world, ei.posX, ei.posY, ei.posZ, part));
                       }
@@ -148,7 +148,7 @@ jobs:
                   List<ItemStack> orig = new ArrayList<ItemStack>(event.getDrops());
                   event.getDrops().clear();
                   for (ItemStack drop : orig) {
-                      addMultiplied(event.getDrops(), drop, 2 * l);
+                      addMultiplied(event.getDrops(), drop, 5 * l);
                   }
               }
           }
